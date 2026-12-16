@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>グループLINE 発言数ランキング</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
+            integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw=="
+            crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <style>
         body {
             font-family: "Meiryo", "Yu Gothic", sans-serif;
@@ -169,6 +171,13 @@
 </div>
 
 <script>
+    // トーク履歴内の表示名を innerHTML に入れる前に必ずエスケープする
+    function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, (c) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+    }
+
     const fileInput = document.getElementById('fileInput');
     const dropZone = document.getElementById('dropZone');
     const resultSection = document.getElementById('resultSection');
@@ -267,7 +276,7 @@
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td class="rank-col">${index + 1}</td>
-                <td>${item.name}</td>
+                <td>${escapeHtml(item.name)}</td>
                 <td class="count-col">${item.count.toLocaleString()}</td>
                 <td class="bar-col">
                     <div class="bar-bg">

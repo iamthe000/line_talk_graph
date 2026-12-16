@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LINEトーク：究極スムーズ・デイリーレース</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
+            integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw=="
+            crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <style>
         body { font-family: "Helvetica Neue", Arial, sans-serif; margin: 0; padding: 20px; background-color: #f0f2f5; }
         .container { max-width: 1100px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
@@ -70,8 +72,19 @@
         const files = Array.from(e.target.files);
         if (files.length === 0) return;
 
+        // 再選択時は前回の再生・集計状態をすべてリセットする
+        stopRace();
+        onCompleteCallback = null;
+        currentFrame = 0;
         dailyData = {};
+        allDates = [];
         allNames = [];
+        nameToColor = {};
+        startBtn.disabled = true;
+        recordBtn.disabled = true;
+        resetBtn.disabled = true;
+        startBtn.innerText = "Race Start";
+        dateDisplay.innerText = "----/--/--";
         statusMsg.innerText = "Loading data...";
 
         for (let i = 0; i < files.length; i++) {
@@ -94,7 +107,11 @@
         }
 
         allDates = Object.keys(dailyData).sort();
-        
+        if (allDates.length === 0) {
+            statusMsg.innerText = "有効なトーク履歴が見つかりませんでした。";
+            return;
+        }
+
         // 累積データの作成
         let cumulative = {};
         let cumulativeDailyData = {};
@@ -260,6 +277,9 @@
     });
 
     recordBtn.addEventListener('click', async () => {
+        // 再生中に押されても録画用ループが開始できるよう、先に止める
+        stopRace();
+        onCompleteCallback = null;
         currentFrame = 0;
         initChart();
         
