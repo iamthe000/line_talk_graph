@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LINEトーク履歴 ランキング＆グラフ化ツール</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
+            integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw=="
+            crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <style>
         body {
             font-family: "Meiryo", "Yu Gothic", sans-serif;
@@ -148,6 +150,13 @@
 </div>
 
 <script>
+    // ファイル名由来の文字列を innerHTML に入れる前に必ずエスケープする
+    function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, (c) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+    }
+
     // グローバル変数としてデータを保持
     let rawData = [];
     let chartInstance = null;
@@ -227,7 +236,7 @@
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td class="col-rank">${index + 1}</td>
-                <td>${item.name}</td>
+                <td>${escapeHtml(item.name)}</td>
                 <td class="col-count">${item.count.toLocaleString()}</td>
             `;
             tbody.appendChild(tr);

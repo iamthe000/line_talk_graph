@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LINEトーク：究極スムーズ・レース</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
+            integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw=="
+            crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <style>
         body { font-family: "Helvetica Neue", Arial, sans-serif; margin: 0; padding: 20px; background-color: #f0f2f5; }
         .container { max-width: 1100px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
@@ -54,6 +56,7 @@
     const framesPerMonth = 100; // 1ヶ月あたりのフレーム数を増やしてさらに緻密に
     let isRunning = false;
     let animationReqId = null;
+    let onCompleteCallback = null;
 
     const colorPalette = ['#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF', '#FF9F40', '#2ecc71', '#e84393', '#00cec9', '#fab1a0'];
 
@@ -68,29 +71,63 @@
         const files = Array.from(e.target.files);
         if (files.length === 0) return;
 
+        // 再選択時は前回の再生・集計状態をすべてリセットする
+        stopRace();
+        onCompleteCallback = null;
+        currentFrame = 0;
         rawData = {};
+        allDates = [];
         allNames = [];
+        nameToColor = {};
+        startBtn.disabled = true;
+        recordBtn.disabled = true;
+        resetBtn.disabled = true;
+        startBtn.innerText = "Race Start";
+        dateDisplay.innerText = "----/--";
         statusMsg.innerText = "Loading data...";
 
         for (let i = 0; i < files.length; i++) {
-            const name = files[i].name.replace(/\.[^/.]+$/, "");
+            let name = files[i].name.replace(/\.[^/.]+$/, "");
+            // 同名ファイルが複数あっても集計が混ざらないよう一意化する
+            if (allNames.includes(name)) {
+                let suffix = 2;
+                while (allNames.includes(`${name} (${suffix})`)) suffix++;
+                name = `${name} (${suffix})`;
+            }
             allNames.push(name);
             nameToColor[name] = colorPalette[i % colorPalette.length];
             const text = await files[i].text();
             const lines = text.split(/\r\n|\r|\n/);
-            const dateRegex = /^(\d{4}\/\d{2}\/\d{2})/;
+            // 日付行: 例 2023/01/01(月)（group.html と同じく 1〜2 桁の月日も許容）
+            const dateRegex = /^(\d{4})\/(\d{1,2})\/(\d{1,2})/;
+            // メッセージ行: 時刻[TAB]名前[TAB]本文（group.html の発言数の定義に合わせる）
+            const messageRegex = /^\d{1,2}:\d{2}\t[^\t]+\t/;
+            // タブ区切りでない形式の履歴では、空行と日付行以外の行を数える
+            const hasMessageLines = lines.some(line => messageRegex.test(line));
 
+            let currentMonth = null;
             lines.forEach(line => {
-                const match = line.match(dateRegex);
-                if (match) {
-                    const month = match[1].substring(0, 7);
-                    if (!rawData[month]) rawData[month] = {};
-                    rawData[month][name] = (rawData[month][name] || 0) + 1;
+                const dateMatch = line.match(dateRegex);
+                if (dateMatch) {
+                    currentMonth = `${dateMatch[1]}/${dateMatch[2].padStart(2, '0')}`;
+                    if (!rawData[currentMonth]) rawData[currentMonth] = {};
+                    return;
+                }
+                if (!currentMonth) return;
+                const isCounted = hasMessageLines
+                    ? messageRegex.test(line)
+                    : line.trim() !== '';
+                if (isCounted) {
+                    rawData[currentMonth][name] = (rawData[currentMonth][name] || 0) + 1;
                 }
             });
         }
 
         allDates = Object.keys(rawData).sort();
+        if (allDates.length === 0) {
+            statusMsg.innerText = "有効なトーク履歴が見つかりませんでした。";
+            return;
+        }
         initChart();
         startBtn.disabled = false;
         recordBtn.disabled = false;
@@ -194,6 +231,11 @@
         if (currentFrame >= (allDates.length - 1) * framesPerMonth) {
             stopRace();
             startBtn.innerText = "FINISH";
+            if (onCompleteCallback) {
+                const callback = onCompleteCallback;
+                onCompleteCallback = null;
+                callback();
+            }
             return;
         }
 
@@ -217,31 +259,32 @@
         if (isRunning) return;
         isRunning = true;
         startBtn.innerText = "STOP";
-        
-        if (onComplete) {
-            const wrappedLoop = () => {
-                if (currentFrame >= (allDates.length - 1) * framesPerMonth) {
-                    onComplete();
-                    return;
-                }
-                raceLoop();
-                animationReqId = requestAnimationFrame(wrappedLoop);
-            };
-            animationReqId = requestAnimationFrame(wrappedLoop);
-        } else {
-            animationReqId = requestAnimationFrame(raceLoop);
-        }
+        // 録画時も通常再生と同じ単一の requestAnimationFrame ループを使う
+        // （以前は wrappedLoop と raceLoop が二重に回り、2倍速で止まらなかった）
+        onCompleteCallback = onComplete || null;
+        animationReqId = requestAnimationFrame(raceLoop);
     }
 
     function stopRace() {
         isRunning = false;
-        cancelAnimationFrame(animationReqId);
+        if (animationReqId !== null) {
+            cancelAnimationFrame(animationReqId);
+            animationReqId = null;
+        }
         startBtn.innerText = "RESUME";
     }
 
     startBtn.addEventListener('click', () => {
-        if (isRunning) stopRace();
-        else startRace();
+        if (isRunning) {
+            stopRace();
+        } else {
+            // FINISH 後にもう一度押したら最初から再生する
+            if (currentFrame >= (allDates.length - 1) * framesPerMonth) {
+                currentFrame = 0;
+                initChart();
+            }
+            startRace();
+        }
     });
 
     resetBtn.addEventListener('click', () => {
@@ -253,6 +296,9 @@
     });
 
     recordBtn.addEventListener('click', async () => {
+        // 再生中に押されても録画用ループが開始できるよう、先に止める
+        stopRace();
+        onCompleteCallback = null;
         currentFrame = 0;
         initChart();
         
@@ -275,11 +321,13 @@
             statusMsg.innerText = "Record Complete!";
             recordBtn.disabled = false;
             startBtn.disabled = false;
+            resetBtn.disabled = false;
         };
 
         statusMsg.innerText = "⏺ Recording... (Please wait until Finish)";
         recordBtn.disabled = true;
         startBtn.disabled = true;
+        resetBtn.disabled = true;
         recorder.start();
         
         startRace(() => {
